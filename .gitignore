@@ -1,0 +1,24 @@
+# Credentials, build output and local financial files
+.env*
+!.env.example
+*.apk
+*.aab
+*.p12
+*.jks
+*.keystore
+*.pem
+*.key
+*password*.txt
+publishable.txt
+*.csv
+*.zip
+*.sqlite*
+*.db
+/backups/
+/exports/
+/private/
+/work/
+node_modules/
+dist/
+test-results/
+__pycache__/

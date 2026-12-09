@@ -1,0 +1,7 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.expatrio.app">
+    <uses-sdk android:minSdkVersion="33" android:targetSdkVersion="35"/>
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <application android:label="Synthetic Test Sender" android:theme="@android:style/Theme.Material.NoActionBar">
+        <activity android:name=".SyntheticSender" android:exported="true"/>
+    </application>
+</manifest>

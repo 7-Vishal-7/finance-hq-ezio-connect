@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#0b1020" />
+    <title>Finance HQ · Germany Campaign</title>
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/icon-192.png" />
+    <link rel="icon" href="/icon-192.png" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <aside>
+      <div class="logo">
+        <span>◈</span> FINANCE<b>HQ</b><small>GERMANY CAMPAIGN / S01</small>
+      </div>
+      <nav id="nav" aria-label="Campaign"></nav>
+      <div class="sidefoot">
+        <span class="dot"></span> <span id="mode">LOCAL MODE</span
+        ><small>DEC 2026 — NOV 2028</small>
+      </div>
+    </aside>
+    <main>
+      <header>
+        <div>
+          <div class="eyebrow" id="eyebrow">COMMAND CENTER</div>
+          <h1 id="pageTitle">Campaign overview</h1>
+        </div>
+        <div class="headright">
+          <button id="accountButton" type="button" data-page="settings">
+            Sign in</button
+          ><button id="install" hidden>Install app</button>
+          <select id="month" aria-label="Selected month"></select
+          ><button class="primary" id="quick">＋ Log transaction</button>
+        </div>
+      </header>
+      <p id="demoBanner" class="notice">
+        Demo mode · use sample entries or sign in to manage your private
+        finances.
+      </p>
+      <div id="content"></div>
+      <footer>
+        FINANCE HQ · Germany Campaign
+        <span id="saved" role="status"></span>
+      </footer>
+    </main>
+    <dialog id="modal" aria-labelledby="modalTitle">
+      <form id="txForm">
+        <div class="modalhead">
+          <h2 id="modalTitle">Log transaction</h2>
+          <button
+            type="button"
+            class="ghost"
+            id="closeModal"
+            aria-label="Close dialog"
+          >
+            ✕
+          </button>
+        </div>
+        <label
+          >Date<input
+            type="date"
+            name="date"
+            required
+            min="2026-12-01"
+            max="2028-11-30" /></label
+        ><label
+          >Type<select name="type">
+            <option value="expense">Expense</option>
+            <option value="income">Income</option>
+          </select></label
+        ><label>Category<select name="category"></select></label
+        ><label
+          >Amount (€)<input
+            name="amount"
+            type="number"
+            min="0.01"
+            max="1000000"
+            step="0.01"
+            required /></label
+        ><label
+          >Note<input name="note" maxlength="200" placeholder="Optional"
+        /></label>
+        <div class="actions">
+          <button type="button" id="deleteTx" class="danger" hidden>
+            Delete</button
+          ><button type="submit" class="primary">Save transaction</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog
+      id="recoveryModal"
+      aria-labelledby="recoveryTitle"
+      aria-describedby="recoveryWarning"
+    >
+      <div class="tag">CAMPAIGN RECOVERY</div>
+      <h2 id="recoveryTitle"></h2>
+      <dl id="recoveryDetails"></dl>
+      <p class="notice" id="recoveryWarning"></p>
+      <p id="recoveryStatus" role="status"></p>
+      <div class="actions">
+        <button type="button" id="recoveryCancel" autofocus>Cancel</button>
+        <button type="button" id="recoveryConfirm" class="primary">
+          Confirm
+        </button>
+      </div>
+    </dialog>
+    <div id="toast" role="status" aria-live="polite"></div>
+    <script type="module" src="app.js"></script>
+  </body>
+</html>
