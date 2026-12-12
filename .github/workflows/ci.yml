@@ -1,0 +1,50 @@
+name: Synthetic tests
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: finance-hq
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: finance-hq/package-lock.json
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build
+      - name: Test build, database and browser
+        run: |
+          export FINANCE_TEST_URL=http://127.0.0.1:3000/
+          export CHROMIUM_PATH="$(node --input-type=module -e 'import { chromium } from "playwright"; console.log(chromium.executablePath())')"
+          npm run preview -- --host 127.0.0.1 --port 3000 --strictPort &
+          preview_pid=$!
+          trap 'kill "$preview_pid" 2>/dev/null || true' EXIT
+          curl --retry 20 --retry-connrefused --retry-delay 1 --fail --silent --output /dev/null "$FINANCE_TEST_URL"
+          npm test
+  ezio:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ezio-connect
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          classes=$(mktemp -d)
+          javac -d "$classes" src/de/financehq/ezio/{Payment,TrustedExpatrio}.java tests/PaymentTest.java
+          java -cp "$classes" de.financehq.ezio.PaymentTest
+      - run: python tests/queue_storage.py

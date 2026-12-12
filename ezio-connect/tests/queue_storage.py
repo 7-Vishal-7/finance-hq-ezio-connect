@@ -2,6 +2,7 @@
 import re
 import sqlite3
 import tempfile
+from contextlib import closing
 from pathlib import Path
 
 source = (Path(__file__).parent.parent / "src/de/financehq/ezio/LocalQueue.java").read_text()
@@ -10,7 +11,7 @@ assert len(schema) == 2
 key = "synthetic market"
 with tempfile.TemporaryDirectory() as directory:
     path = Path(directory) / "queue.db"
-    with sqlite3.connect(path) as db:
+    with closing(sqlite3.connect(path)) as db, db:
         for statement in schema:
             db.execute(statement)
         db.execute("insert into rules values (?, ?, ?, ?)", ("owner-a", key, "Shopping", 1))
@@ -22,7 +23,7 @@ with tempfile.TemporaryDirectory() as directory:
                     "insert or ignore into queue(owner,id,merchant,merchant_key,amount,currency,posted,category,reimbursable) values (?,?,?,?,?,?,?,?,?)",
                     (owner, "synthetic-id", "Synthetic Market", key, "49.98", "EUR", 123, category, reimbursable),
                 )
-    with sqlite3.connect(path) as db:
+    with closing(sqlite3.connect(path)) as db, db:
         assert db.execute("select category,reimbursable from queue where owner=? and uploaded=0", ("owner-a",)).fetchall() == [("Shopping", 1)]
         assert db.execute("select category,reimbursable from queue where owner=? and uploaded=0", ("owner-b",)).fetchall() == [(None, 0)]
         db.execute("update queue set merchant=null,merchant_key=null,amount=null,currency=null,category=null,uploaded=1 where owner=? and id=?", ("owner-a", "synthetic-id"))
