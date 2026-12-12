@@ -53,6 +53,8 @@ begin
   exception when insufficient_privilege then null;
   end;
   perform public.ezio_device_payment(code,'review',item || '{"p_decision":"verify"}');
+  perform public.ezio_device_payment(code,'review',item || '{"p_decision":"verify"}');
+  perform public.ezio_device_payment(code,'capture',item);
 end
 $test$;
 reset role;
@@ -61,6 +63,7 @@ select set_config('request.jwt.claim.sub','4633f5b5-1d4b-4ee7-8053-81fc382fa753'
 select set_config('request.jwt.claims','{"session_id":"7059b8b2-3247-4e51-98ae-f47af7c627ba"}',true);
 do $test$ begin
   if (select jsonb_array_length(payload->'tx') from public.finance_snapshots) <> 1 then raise exception 'Missing ledger entry'; end if;
+  if (select count(*) from public.ezio_payments where status='verified') <> 1 then raise exception 'Capture replay recreated payment'; end if;
   perform public.ezio_manage_device('revoke',(current_setting('test.device')::jsonb->>'id')::uuid);
 end $test$;
 reset role;

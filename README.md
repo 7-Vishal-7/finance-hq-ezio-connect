@@ -1,5 +1,7 @@
 # Finance HQ and Ezio Connect
 
+[![Synthetic tests](https://github.com/7-Vishal-7/finance-hq-ezio-connect/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/7-Vishal-7/finance-hq-ezio-connect/actions/workflows/ci.yml)
+
 Finance HQ is a personal finance dashboard and installable web app for the 24-month Germany Campaign. Ezio Connect is an Android companion that captures eligible Expatrio card-payment notifications and queues them for reconciliation.
 
 | Project | Source | Setup |
@@ -36,6 +38,10 @@ npm run dev -- --port 3000
 ```
 
 Open [localhost:3000](http://localhost:3000). The demo starts with an empty ledger. Use an independently configured Supabase project for sign-in and sync.
+
+To reproduce the synthetic data pipeline without a cloud account, run `node --test tests/backup.test.js tests/database.test.js tests/ezio-database.test.js tests/sync.test.js` from `finance-hq/`. This runs real PostgreSQL-compatible migrations through PGlite and checks scoped capture, replay, reconciliation, recovery, and account isolation. The browser suite uses a built local preview and simulated cloud endpoints. See the [web test instructions](finance-hq/README.md) for Chromium setup and the [Android fixture instructions](ezio-connect/README.md) for the Java parser and SQLite queue.
+
+The original applications are the foundation. The expanded automated tests, CI and release hardening are AI-assisted follow-on changes.
 
 ## Database setup
 

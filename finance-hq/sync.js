@@ -5,11 +5,12 @@ export function connect(url, key) {
   if (!match) throw Error("Enter your HTTPS Supabase project URL.");
   if (!/^sb_publishable_[\w-]+$/.test(key)) {
     try {
+      if (!/^[\w-]+\.[\w-]+\.[\w-]+$/.test(key)) throw Error();
       const [, payload] = key.split(".");
       const claims = JSON.parse(
         atob(payload.replace(/-/g, "+").replace(/_/g, "/")),
       );
-      if (claims.role !== "anon" || key.split(".").length !== 3) throw Error();
+      if (claims.role !== "anon") throw Error();
     } catch {
       throw Error("Enter a public publishable or legacy anon key.");
     }
@@ -63,6 +64,7 @@ export function snapshotStore(client, userId) {
         p_reason: reason,
       });
       if (error) throw error;
+      if (data !== revision) throw Error("Campaign replacement was not confirmed.");
       return data;
     },
     async write(payload, expected) {
