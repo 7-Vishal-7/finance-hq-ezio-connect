@@ -505,3 +505,60 @@ test("authenticated restore, cross-device polling, stale write protection and si
       false,
     );
   }));
+
+test("Guardian accounts, balances and settlements feed Command Center and the Auditor", async () =>
+  browserRun(async (browser) => {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    await page.goto(app);
+    await open(page, /Kratos/);
+    const wallet = page.locator("[data-group=wallet]");
+    await wallet.nth(0).fill("305");
+    await wallet.nth(1).fill("25");
+    await wallet.nth(2).fill("0");
+    await page.getByRole("button", { name: "Save wallet" }).click();
+    const account = page.locator("#accountForm");
+    await account.getByLabel("Account name").fill("Sample wallet");
+    await account.getByRole("button", { name: "Add account" }).click();
+    await open(page, /Command/);
+    await page.locator(".panel").filter({ hasText: "SPENDABLE MONEY" }).getByText("Unknown", { exact: true }).waitFor();
+
+    await open(page, /Kratos/);
+    const rename = page.locator("#accountRename");
+    await rename.getByLabel("Rename account").selectOption("Sample wallet");
+    await rename.getByLabel("New account name").fill("Sample renamed");
+    await rename.getByRole("button", { name: "Rename account" }).click();
+    await page.locator('[data-group="wallet"][data-num="Sample renamed"]').fill("40");
+    await page.getByRole("button", { name: "Save wallet" }).click();
+    const obligation = page.locator("#obligationForm");
+    await obligation.getByLabel("Description").fill("Synthetic bill");
+    await obligation.getByLabel("Amount (€)").fill("25");
+    await obligation.getByRole("button", { name: "Add outstanding item" }).click();
+    await obligation.getByLabel("Kind").selectOption("reimbursements");
+    await obligation.getByLabel("Description").fill("Synthetic receipt");
+    await obligation.getByLabel("Amount (€)").fill("15");
+    await obligation.getByRole("button", { name: "Add outstanding item" }).click();
+    await open(page, /Command/);
+    await page.locator(".panel").filter({ hasText: "SPENDABLE MONEY" }).getByText(/345\.00/).waitFor();
+
+    await open(page, /Kratos/);
+    await page.locator(".row").filter({ hasText: "Synthetic receipt" }).getByRole("button", { name: "Settle" }).click();
+    const settlement = page.locator("#settlementForm");
+    await settlement.getByLabel("Settlement date").fill("2026-12-10");
+    await settlement.locator("[name=account]").selectOption("Sample renamed");
+    await settlement.getByRole("button", { name: "Record settlement" }).click();
+    await open(page, /Ezio/);
+    await page.locator("#month").selectOption("2026-12");
+    await page.locator("[data-filter=account]").selectOption("Sample renamed");
+    await page.getByText("Synthetic receipt", { exact: true }).waitFor();
+
+    await page.locator("#quick").click();
+    const tx = page.locator("#txForm");
+    await tx.locator("[name=type]").selectOption("transfer");
+    await tx.locator("[name=account]").selectOption("Sample renamed");
+    await tx.locator("[name=toAccount]").selectOption("Cash");
+    await tx.getByLabel("Amount (€)").fill("9");
+    await tx.getByRole("button", { name: "Save transaction" }).click();
+    await page.locator("#ledger").getByText("Sample renamed → Cash", { exact: true }).waitFor();
+    await open(page, /Command/);
+    await page.locator(".panel").filter({ hasText: "SPENDABLE MONEY" }).getByText(/345\.00/).waitFor();
+  }));
