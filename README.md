@@ -7,6 +7,24 @@ Finance HQ is a personal finance dashboard and installable web app for the 24-mo
 | Finance HQ | `finance-hq/` | [Web app setup and testing](finance-hq/README.md) |
 | Ezio Connect | `ezio-connect/` | [Android setup and testing](ezio-connect/README.md) |
 
+## Architecture
+
+```mermaid
+flowchart LR
+ A[Eligible Android notification] --> B[Source verification and validation]
+ B --> C[Local SQLite queue]
+ C --> D[Supabase ingestion]
+ D --> E[Pending reconciliation]
+ E --> F[Ledger and dashboard]
+```
+
+### Engineering highlights
+
+- Event-driven ingestion, strict payment parsing and deterministic fingerprints.
+- Offline queueing and payment-scoped device credentials.
+- Revision-based concurrency checks and recovery snapshots.
+- Synthetic Java and SQL tests and browser test suites.
+
 ## Run the web app
 
 Install Node.js 24 and run these commands from the repository root.
