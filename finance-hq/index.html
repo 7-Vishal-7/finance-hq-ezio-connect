@@ -69,9 +69,20 @@
           >Type<select name="type">
             <option value="expense">Expense</option>
             <option value="income">Income</option>
+            <option value="transfer">Internal transfer</option>
+            <option value="refund">Refund</option>
+            <option value="reimbursement">Reimbursement</option>
+            <option value="adjustment">Balance adjustment</option>
+            <option value="shared_expense">Shared expense</option>
           </select></label
-        ><label>Category<select name="category"></select></label
-        ><label
+        >
+        <label>Category<select name="category"></select></label>
+        <div class="fields">
+          <label>Account<select name="account"></select></label>
+          <label id="transferDestination" hidden>Destination account<select name="toAccount"></select></label>
+          <label id="adjustmentDirection" hidden>Direction<select name="direction"><option value="increase">Increase</option><option value="decrease">Decrease</option></select></label>
+          <label>Balance treatment<select name="balanceStatus"><option value="unknown">Unknown</option><option value="reflected">Already reflected in wallet</option><option value="needs_update">Wallet needs manual update</option></select></label>
+        </div><label
           >Amount (€)<input
             name="amount"
             type="number"

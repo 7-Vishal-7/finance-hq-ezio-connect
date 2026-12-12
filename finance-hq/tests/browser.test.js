@@ -244,6 +244,16 @@ test("authenticated restore, cross-device polling, stale write protection and si
               id ? history.find((row) => String(row.id) === id) : history,
             );
           }
+          if (url.pathname === "/rest/v1/rpc/save_finance_campaign") {
+            const args = request.postDataJSON();
+            if (externalEdit) {
+              record = { revision: "remote-update", payload: { ...record.payload, notes: "remote version" } };
+              externalEdit = false;
+            }
+            if (args.p_expected !== (record?.revision ?? null)) return reply(null);
+            record = { payload: args.p_payload, revision: args.p_revision };
+            return reply(record.revision);
+          }
           if (url.pathname === "/rest/v1/rpc/replace_finance_campaign") {
             const args = request.postDataJSON();
             if (backupFails)
@@ -379,6 +389,14 @@ test("authenticated restore, cross-device polling, stale write protection and si
       assert.equal(record, null);
       assert.equal(history.length, 0);
     }
+    const loan = {
+      emiPayer: "Father", moratorium: false, tenureYears: 8,
+      fatherEmisPaid: null, annualInterestRate: 4.25,
+      fatherRepaymentDeadline: null, fatherRepaymentIncludesEmis: true,
+    };
+    const assertLoan = (payload) => {
+      for (const [key, value] of Object.entries(loan)) assert.equal(payload.india[key], value);
+    };
     await a.locator("#importFile").setInputFiles({
       name: "synthetic.json",
       mimeType: "application/json",
@@ -388,6 +406,7 @@ test("authenticated restore, cross-device polling, stale write protection and si
           checked: ["2028-02-29"],
           tx: [],
           allowance: 600,
+          india: loan,
         }),
       ),
     });
@@ -411,6 +430,7 @@ test("authenticated restore, cross-device polling, stale write protection and si
       .filter({ hasText: "Synced with Supabase" })
       .waitFor();
     assert.equal(record.payload.allowance, 600);
+    assertLoan(record.payload);
     await a.locator("#csvFile").setInputFiles({
       name: "synthetic.csv",
       mimeType: "text/csv",
@@ -435,6 +455,7 @@ test("authenticated restore, cross-device polling, stale write protection and si
       .waitFor();
     await b.evaluate(() => window.dispatchEvent(new Event("focus")));
     await b.getByText("second device sync", { exact: true }).waitFor();
+    assertLoan(record.payload);
 
     externalEdit = true;
     await transaction(a, "5", "conflicting edit");
@@ -454,6 +475,8 @@ test("authenticated restore, cross-device polling, stale write protection and si
     assert.equal(record.payload.tx.length, 0);
     assert.equal(history[0].reason, "restore");
     assert.equal(history[0].payload.tx.length, 2);
+    assertLoan(record.payload);
+    assertLoan(history[0].payload);
     await a.getByRole("button", { name: "Reset campaign" }).click();
     await a.locator("#recoveryConfirm").click();
     await a.locator("#recoveryModal").waitFor({ state: "hidden" });

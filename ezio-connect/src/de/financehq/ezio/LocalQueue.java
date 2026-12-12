@@ -10,20 +10,26 @@ import java.util.List;
 
 final class LocalQueue extends SQLiteOpenHelper {
     record Entry(String id, String merchant, String merchantKey, String amount,
-                 String currency, long postedAt, String category, boolean reimbursable) {}
+                 String currency, long postedAt, String category, boolean reimbursable, int attempts) {}
+    record Summary(int pending, int uploaded, int failed, long lastUpload) {}
 
-    LocalQueue(Context context) { super(context, "ezio-queue.db", null, 1); }
+    LocalQueue(Context context) { super(context, "ezio-queue.db", null, 2); }
 
     @Override public void onConfigure(SQLiteDatabase db) {
         try (Cursor result = db.rawQuery("pragma secure_delete=ON", null)) { result.moveToFirst(); }
     }
 
     @Override public void onCreate(SQLiteDatabase db) {
-        db.execSQL("create table queue (owner text not null, id text not null, merchant text, merchant_key text, amount text, currency text, posted integer not null, category text, reimbursable integer not null default 0, uploaded integer not null default 0, primary key(owner,id))");
+        db.execSQL("create table queue (owner text not null, id text not null, merchant text, merchant_key text, amount text, currency text, posted integer not null, category text, reimbursable integer not null default 0, uploaded integer not null default 0, attempts integer not null default 0, next_attempt integer not null default 0, failed integer not null default 0, uploaded_at integer, primary key(owner,id))");
         db.execSQL("create table rules (owner text not null, merchant_key text not null, category text not null, reimbursable integer not null, primary key(owner,merchant_key))");
     }
     @Override public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
-        throw new IllegalStateException("Unsupported local database upgrade");
+        if (oldVersion < 2) {
+            db.execSQL("alter table queue add column attempts integer not null default 0");
+            db.execSQL("alter table queue add column next_attempt integer not null default 0");
+            db.execSQL("alter table queue add column failed integer not null default 0");
+            db.execSQL("alter table queue add column uploaded_at integer");
+        }
     }
 
     boolean capture(String owner, Payment payment) {
@@ -54,10 +60,11 @@ final class LocalQueue extends SQLiteOpenHelper {
     List<Entry> pending(String owner, boolean categorized) {
         List<Entry> entries = new ArrayList<>();
         try (Cursor rows = getReadableDatabase().rawQuery(
-            "select id,merchant,merchant_key,amount,currency,posted,category,reimbursable from queue where owner=? and uploaded=0 and category is " +
-            (categorized ? "not null" : "null") + " order by posted asc", new String[]{owner})) {
+            "select id,merchant,merchant_key,amount,currency,posted,category,reimbursable,attempts from queue where owner=? and uploaded=0 and failed=0 and next_attempt<=? and category is " +
+            (categorized ? "not null" : "null") + " order by posted asc",
+            new String[]{owner, Long.toString(System.currentTimeMillis())})) {
             while (rows.moveToNext()) entries.add(new Entry(rows.getString(0), rows.getString(1), rows.getString(2),
-                rows.getString(3), rows.getString(4), rows.getLong(5), rows.getString(6), rows.getInt(7) != 0));
+                rows.getString(3), rows.getString(4), rows.getLong(5), rows.getString(6), rows.getInt(7) != 0, rows.getInt(8)));
         }
         return entries;
     }
@@ -79,9 +86,46 @@ final class LocalQueue extends SQLiteOpenHelper {
         } finally { db.endTransaction(); }
     }
 
+    void failure(String owner, Entry entry, UploadRetry.Failure failure, long now) {
+        int attempts = Math.min(1000, entry.attempts() + 1);
+        ContentValues values = new ContentValues();
+        values.put("attempts", attempts);
+        values.put("failed", failure == UploadRetry.Failure.PERMANENT ? 1 : 0);
+        values.put("next_attempt", now + UploadRetry.delayMillis(attempts));
+        getWritableDatabase().update("queue", values, "owner=? and id=? and uploaded=0",
+            new String[]{owner, entry.id()});
+    }
+
+    Summary summary(String owner) {
+        try (Cursor row = getReadableDatabase().rawQuery(
+            "select count(*) filter(where uploaded=0 and failed=0), count(*) filter(where uploaded=1), count(*) filter(where failed=1), coalesce(max(uploaded_at),0) from queue where owner=?",
+            new String[]{owner})) {
+            row.moveToFirst();
+            return new Summary(row.getInt(0), row.getInt(1), row.getInt(2), row.getLong(3));
+        }
+    }
+
+    boolean hasScheduledWork(String owner) {
+        try (Cursor row = getReadableDatabase().rawQuery(
+            "select 1 from queue where owner=? and uploaded=0 and failed=0 and category is not null limit 1", new String[]{owner})) {
+            return row.moveToFirst();
+        }
+    }
+
+    void retryFailed(String owner) {
+        ContentValues values = new ContentValues();
+        values.put("failed", 0);
+        values.put("attempts", 0);
+        values.put("next_attempt", 0);
+        getWritableDatabase().update("queue", values, "owner=? and uploaded=0 and failed=1", new String[]{owner});
+    }
+
     void uploaded(String owner, String id) {
         ContentValues values = new ContentValues();
         values.put("uploaded", 1);
+        values.put("uploaded_at", System.currentTimeMillis());
+        values.put("failed", 0);
+        values.put("next_attempt", 0);
         for (String column : new String[]{"merchant","merchant_key","amount","currency","category"}) values.putNull(column);
         SQLiteDatabase db = getWritableDatabase();
         db.update("queue", values, "owner=? and id=?", new String[]{owner,id});

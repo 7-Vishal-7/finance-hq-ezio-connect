@@ -21,6 +21,12 @@ public final class ExpatrioListener extends NotificationListenerService {
         if (!new Cloud(this).owner().isEmpty()) SyncJob.schedule(this);
     }
 
+    @Override public void onListenerDisconnected() {
+        android.content.ComponentName service = new android.content.ComponentName(this, ExpatrioListener.class);
+        if (getSystemService(NotificationManager.class).isNotificationListenerAccessGranted(service))
+            requestRebind(service);
+    }
+
     @Override public void onNotificationPosted(StatusBarNotification notification) {
         if (notification == null || !Payment.EXPATRIO.equals(notification.getPackageName())) return;
         if (!TrustedExpatrio.accepts(notification.getPackageName(), digest ->

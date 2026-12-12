@@ -24,7 +24,7 @@ public final class MainActivity extends Activity {
     private static final int INK = Color.rgb(237,243,250), MINT = Color.rgb(114,233,206);
     private final ExecutorService network = Executors.newSingleThreadExecutor();
     private LinearLayout root;
-    private TextView status;
+    private TextView status, queueSummary;
     private Cloud cloud;
     private boolean busy;
 
@@ -52,7 +52,8 @@ public final class MainActivity extends Activity {
         text("FINANCE HQ  /  EXPATRIO COMPANION");
         status = text("");
         String owner = cloud.owner();
-        if (owner.isEmpty()) {
+        if (owner.isEmpty() || cloud.needsPairing()) {
+            if (cloud.needsPairing()) text("This pairing is expired or revoked. Pending payments remain on this phone for the original account.");
             text("Create a device code in Finance HQ under Settings & backup → Ezio Connect. Each pairing lasts seven days.");
             EditText pairing = field("Ezio device code", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
             button("Pair device", () -> {
@@ -74,7 +75,10 @@ public final class MainActivity extends Activity {
         button("Notification access settings", () -> startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
         if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
             button("Allow category alerts", () -> requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 29));
-        button("Sync and refresh", () -> load(owner));
+        button("Sync and refresh", () -> {
+            if (cloud.needsPairing()) screen();
+            else load(owner);
+        });
         button("Disconnect device", () -> {
             if (busy) return;
             run("Disconnecting…", () -> cloud.signOut(owner)
@@ -96,7 +100,12 @@ public final class MainActivity extends Activity {
                     () -> categorize(owner, entry));
 
             }
-            text(queue.pending(owner, true).size() + " payment(s) waiting to sync.");
+            queueSummary = text(summaryText(queue.summary(owner)));
+            button("Retry failed uploads", () -> {
+                try (LocalQueue current = new LocalQueue(this)) { current.retryFailed(owner); }
+                SyncJob.schedule(this);
+                screen();
+            });
         }
         title("Pending reconciliation", 21);
         inbox = new LinearLayout(this);
@@ -125,16 +134,26 @@ public final class MainActivity extends Activity {
             }));
     }
 
+    private String summaryText(LocalQueue.Summary summary) {
+        String last = summary.lastUpload() == 0 ? "None" : date(Instant.ofEpochMilli(summary.lastUpload()));
+        return "Pending: " + summary.pending() + "  ·  Uploaded: " + summary.uploaded() +
+            "  ·  Failed: " + summary.failed() + "\nLast successful upload: " + last;
+    }
+
     private void load(String owner) {
         if (busy) return;
         final JSONArray[] result = new JSONArray[1];
         run("Syncing…", () -> {
-            SyncJob.flush(this, owner);
+            var upload = SyncJob.flush(this, owner);
             result[0] = cloud.list(owner);
-            return "Up to date.";
+            return upload.waitingToRetry() ? "Inbox refreshed. Some uploads are waiting to retry."
+                : "Inbox refreshed. " + upload.uploaded() + " payment(s) uploaded.";
         }, () -> {
             if (!owner.equals(cloud.owner()) || inbox == null) return;
             inbox.removeAllViews();
+            try (LocalQueue queue = new LocalQueue(this)) {
+                if (queueSummary != null) queueSummary.setText(summaryText(queue.summary(owner)));
+            }
             int pending = 0;
             for (int i = 0; i < result[0].length(); i++) {
                 JSONObject row = result[0].optJSONObject(i);

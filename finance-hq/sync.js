@@ -67,6 +67,12 @@ export function snapshotStore(client, userId) {
     },
     async write(payload, expected) {
       const revision = crypto.randomUUID();
+      const received = await client.rpc("save_finance_campaign", {
+        p_expected: expected, p_revision: revision, p_payload: payload,
+      });
+      if (!received.error) return received.data;
+      // Allows the preview to run against the previous backend until migration 007 is applied.
+      if (received.error.code !== "PGRST202") throw received.error;
       const result =
         expected === null
           ? await table()

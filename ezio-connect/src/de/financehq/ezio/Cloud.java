@@ -34,6 +34,11 @@ final class Cloud {
 
     String owner() { return preferences.getString("owner", ""); }
 
+    boolean needsPairing() {
+        return !owner().isEmpty() && (preferences.getBoolean("revoked", false) ||
+            preferences.getLong("expires_at", 0) <= Instant.now().getEpochSecond());
+    }
+
     void pair(String code) throws Exception {
         if (!code.matches("ezio1_[0-9a-f]{64}")) throw new IllegalStateException("Enter a valid code from Finance HQ Settings.");
         synchronized (AUTH_LOCK) {
@@ -72,16 +77,16 @@ final class Cloud {
         cipher.updateAAD(owner.getBytes(StandardCharsets.UTF_8));
         String iv = Base64.encodeToString(cipher.getIV(), Base64.NO_WRAP);
         String secret = Base64.encodeToString(cipher.doFinal(code.getBytes(StandardCharsets.UTF_8)), Base64.NO_WRAP);
-        if (!preferences.edit().putString("owner", owner).putString("device_iv", iv)
+        if (!preferences.edit().remove("revoked").putString("owner", owner).putString("device_iv", iv)
                 .putString("device_secret", secret).putLong("expires_at", expiresAt).commit())
             throw new IllegalStateException("Device credential storage failed.");
     }
 
     private String token(String owner) throws Exception {
         synchronized (AUTH_LOCK) {
-            if (owner.isEmpty() || !owner.equals(owner())) throw new IllegalStateException("Pair this device again.");
-            if (preferences.getLong("expires_at", 0) <= Instant.now().getEpochSecond())
-                throw new IllegalStateException("This pairing expired. Disconnect and enter a new Finance HQ code.");
+            if (owner.isEmpty() || !owner.equals(owner()) || needsPairing())
+                throw new UploadRetry.RequestFailure(UploadRetry.Failure.CREDENTIAL,
+                    "This pairing expired or was revoked. Enter a new Finance HQ code.");
             Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
             cipher.init(Cipher.DECRYPT_MODE, key(), new GCMParameterSpec(128,
                 Base64.decode(preferences.getString("device_iv", ""), Base64.NO_WRAP)));
@@ -96,17 +101,42 @@ final class Cloud {
             .put("p_amount", new java.math.BigDecimal(entry.amount())).put("p_currency", entry.currency())
             .put("p_posted_at", Instant.ofEpochMilli(entry.postedAt()).toString())
             .put("p_category", entry.category()).put("p_reimbursable", entry.reimbursable());
-        operation(token(owner), "capture", body);
+        authenticatedOperation(owner, "capture", body);
     }
 
     JSONArray list(String owner) throws Exception {
-        return new JSONArray(operation(token(owner), "list", null));
+        return new JSONArray(authenticatedOperation(owner, "list", null));
     }
 
     void review(String owner, String id, String category, boolean reimbursable, String decision) throws Exception {
         JSONObject body = new JSONObject().put("p_id", id).put("p_category", category)
             .put("p_reimbursable", reimbursable).put("p_decision", decision);
-        operation(token(owner), "review", body);
+        authenticatedOperation(owner, "review", body);
+    }
+
+    private String authenticatedOperation(String owner, String action, JSONObject payment) throws Exception {
+        String credential = token(owner);
+        try {
+            return operation(credential, action, payment);
+        } catch (UploadRetry.RequestFailure failure) {
+            synchronized (AUTH_LOCK) {
+                if (failure.kind == UploadRetry.Failure.CREDENTIAL && owner.equals(owner()) &&
+                    !needsPairing() && credential.equals(token(owner))) {
+                    if (action.equals("list")) preferences.edit().putBoolean("revoked", true).commit();
+                    else {
+                        try { operation(credential, "pair", null); }
+                        catch (UploadRetry.RequestFailure probe) {
+                            if (probe.kind == UploadRetry.Failure.CREDENTIAL)
+                                preferences.edit().putBoolean("revoked", true).commit();
+                            throw probe;
+                        }
+                        throw new UploadRetry.RequestFailure(UploadRetry.Failure.PERMANENT,
+                            "The server rejected this item. Check it before retrying.");
+                    }
+                }
+            }
+            throw failure;
+        }
     }
 
     private String operation(String code, String action, JSONObject payment) throws Exception {
@@ -130,10 +160,12 @@ final class Cloud {
             }
             int status = connection.getResponseCode();
             if (status < 200 || status >= 300) {
-                if (status == 401 || status == 403)
-                    throw new IllegalStateException("This device code expired or was revoked. Pair again in Finance HQ.");
-                if (status == 409) throw new IllegalStateException("The campaign changed on another device. Retry the review.");
-                throw new IllegalStateException("Supabase could not complete the request (HTTP " + status + ").");
+                UploadRetry.Failure failure = UploadRetry.classify(status);
+                String message = failure == UploadRetry.Failure.CREDENTIAL
+                    ? "This device code expired or was revoked. Pair again in Finance HQ."
+                    : status == 409 ? "The campaign changed or the ledger needs review (HTTP 409)."
+                    : "Supabase could not complete the request (HTTP " + status + ").";
+                throw new UploadRetry.RequestFailure(failure, message);
             }
             try (InputStream stream = connection.getInputStream()) {
                 return new String(stream.readNBytes(1_000_000), StandardCharsets.UTF_8);

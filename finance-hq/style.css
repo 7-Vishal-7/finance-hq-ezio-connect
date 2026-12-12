@@ -858,3 +858,8 @@ textarea {
   margin: 0;
   overflow-wrap: anywhere;
 }
+
+[hidden] { display: none !important; }
+.panel h3 { margin-top: 1.25rem; }
+.panel form + form { margin-top: 1rem; }
+#amortizationResult .tablewrap { max-height: 28rem; }

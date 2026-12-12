@@ -27,18 +27,32 @@ public final class SyncJob extends JobService {
                 .build());
     }
 
-    static int flush(Context context, String owner) throws Exception {
+    record FlushResult(int uploaded, boolean waitingToRetry) {}
+
+    static FlushResult flush(Context context, String owner) throws Exception {
+        return flush(context, owner, () -> true);
+    }
+
+    private static synchronized FlushResult flush(Context context, String owner,
+            java.util.function.BooleanSupplier active) throws Exception {
         Cloud cloud = new Cloud(context);
         int count = 0;
         try (LocalQueue queue = new LocalQueue(context)) {
             for (LocalQueue.Entry entry : queue.pending(owner, true)) {
-                if (!owner.equals(cloud.owner()) || Thread.currentThread().isInterrupted()) break;
-                cloud.upload(owner, entry);
+                if (!active.getAsBoolean() || !owner.equals(cloud.owner()) || Thread.currentThread().isInterrupted()) break;
+                try {
+                    cloud.upload(owner, entry);
+                } catch (Exception error) {
+                    var failure = UploadRetry.classify(error);
+                    if (failure == UploadRetry.Failure.CREDENTIAL) throw error;
+                    queue.failure(owner, entry, failure, System.currentTimeMillis());
+                    continue;
+                }
                 queue.uploaded(owner, entry.id());
                 count++;
             }
+            return new FlushResult(count, queue.hasScheduledWork(owner));
         }
-        return count;
     }
 
     @Override public boolean onStartJob(JobParameters params) {
@@ -48,8 +62,9 @@ public final class SyncJob extends JobService {
             boolean retry = false;
             try {
                 String owner = new Cloud(this).owner();
-                if (active(params) && !owner.isEmpty()) flush(this, owner);
-            } catch (Exception ex) { retry = true; }
+                if (active(params) && !owner.isEmpty() && !new Cloud(this).needsPairing())
+                    retry = flush(this, owner, () -> active(params)).waitingToRetry();
+            } catch (Exception ex) { retry = UploadRetry.classify(ex) == UploadRetry.Failure.TEMPORARY; }
             if (active(params)) jobFinished(params, retry);
         });
         return true;

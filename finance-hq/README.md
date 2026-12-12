@@ -22,12 +22,12 @@ Run `npm test` in a second terminal. With the production preview running, the br
 4. Sign in with email and password. If creating the owner account from the app, enable email signup and confirm the email first. For a personal site, disable new signups after setting up the owner account in Supabase if desired.
 5. Sign in on the second device with the same account. Changes save automatically. An active second device checks for changes every 15 seconds and on focus. **Sync now** also checks immediately. A revision mismatch stops updates until you export any unsynced work and choose **Load cloud version**.
 
-Signed-in campaign data is held in page memory and saved to Supabase. Sign-out clears the page. Unsent changes need the existing tab until the connection returns or until you export them. Keep the tab open until its status says **Synced with Supabase**. The demo is for sample entries and resets on reload.
+Signed-in campaign data is held in page memory and saved to Supabase. Sign-out clears the page. The app stores unsent drafts in browser-local storage under the signed-in account. On a trusted device, use Settings to recover a draft against the same cloud revision or export it if the cloud changed. Keep the tab open until it says **Synced with Supabase** whenever possible. The demo is for sample entries and resets on reload.
 
 ## Backups and Google Sheets
 
 - **JSON** restores the whole campaign and accepts the starter's version 1 backup format. Restore is available once the account has loaded. It replaces that account's campaign after confirmation.
-- **Transactions CSV** exports or appends ledger rows. Importing the same CSV twice creates duplicates. Daily check-ins, settings, and monthly reviews are included in JSON.
+- **Transactions CSV** exports or appends ledger rows. Import previews skip matching entries by stable ID or legacy content; a matching legacy row can be ambiguous if two separate purchases have identical details. Daily check-ins, settings, and monthly reviews are included in JSON.
 - **Daily CSV** exports 731 rows plus the header for independent Google Sheets tracking. The app has no Sheets write access.
 - Keep private backups outside this source tree. Choose the file from **Settings & backup** after signing in. Backup files are parsed in the browser. The resulting campaign is sent only to that account's Supabase database.
 
@@ -44,3 +44,5 @@ Wallet balances are manual snapshots. Reserve amounts are allocations and are ex
 ### Recovery history
 
 Apply `recovery.sql` after `supabase.sql` to enable private recovery history. The replacement RPC saves the full prior campaign and retains the ten newest recovery snapshots in the same transaction as the replacement. JSON imports replace the campaign, while transaction CSV imports append to the ledger. Older v1 JSON exports are supported, and their export date is shown as unavailable if the file did not include it.
+
+See the [release runbook](../RELEASE.md) for backend validation, preview and rollback instructions.

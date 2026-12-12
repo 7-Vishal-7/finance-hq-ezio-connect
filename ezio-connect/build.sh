@@ -42,5 +42,5 @@ PY
 "$tools/zipalign" -f -p 4 "$build/unsigned.apk" "$build/aligned.apk"
 "$tools/apksigner" sign --ks "$EZIO_SIGNING_DIR/release.p12" --ks-key-alias ezio-release \
   --ks-pass "file:$EZIO_SIGNING_DIR/signing-password.txt" \
-  --out build/Ezio-Connect-1.3.2.apk "$build/aligned.apk"
-"$tools/apksigner" verify --verbose --print-certs build/Ezio-Connect-1.3.2.apk
+  --out build/Ezio-Connect-1.3.3.apk "$build/aligned.apk"
+"$tools/apksigner" verify --verbose --print-certs build/Ezio-Connect-1.3.3.apk

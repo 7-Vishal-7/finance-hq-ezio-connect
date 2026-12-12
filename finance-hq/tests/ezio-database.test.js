@@ -11,6 +11,7 @@ const migrations = [
   companion + "security-hardening.sql",
   companion + "device-scope.sql",
   companion + "device-dashboard.sql",
+  "../migrations/007_campaign_integrity.sql",
 ];
 
 test("Ezio backend migrations preserve payment and device boundaries", async (t) => {
@@ -39,6 +40,7 @@ test("Ezio backend migrations preserve payment and device boundaries", async (t)
       [3, "revocation.sql"],
       [4, "device-scope.sql"],
       [5, "device-dashboard.sql"],
+      [6, "campaign-integrity.sql"],
     ]);
     const read = (file) => readFile(new URL(file, import.meta.url), "utf8");
 

@@ -29,6 +29,7 @@ Apply these SQL files in order to a new Supabase project. Apply each migration o
 4. [Active-session checks](ezio-connect/security-hardening.sql)
 5. [Payment-scoped device credentials](ezio-connect/device-scope.sql)
 6. [Device status and sync timestamps](ezio-connect/device-dashboard.sql)
+7. [Campaign integrity and revision enforcement](finance-hq/migrations/007_campaign_integrity.sql)
 
 For Vercel, set the project root to `finance-hq`. The app uses `npm run build` and publishes `dist`. Set the public Supabase URL and publishable client key for an automatically configured deployment.
 
@@ -40,3 +41,5 @@ For Vercel, set the project root to `finance-hq`. The app uses `npm run build` a
 4. Finance HQ shows code generation, authenticated Android activity and recent successful sync. **Test connection** waits for a new sync from the paired app.
 
 Keep financial exports, production credentials, device codes, signing keys and APK releases outside Git. See the [security notes](SECURITY.md) for permission and data handling details.
+
+See the [changelog](CHANGELOG.md) and [release runbook](RELEASE.md) for version 1.1.0 and 1.3.3.

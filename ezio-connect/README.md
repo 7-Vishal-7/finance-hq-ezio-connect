@@ -1,4 +1,4 @@
-# Ezio Connect 1.3.2
+# Ezio Connect 1.3.3
 
 An Android companion for [Finance HQ](../finance-hq/). It targets API 35 and requires API 33 or later.
 
@@ -14,7 +14,7 @@ Apply the [database migrations](../README.md#database-setup) in order. The devic
 
 The listener handles new notifications from the official `com.expatrio.app` package after pairing. It reads only the confirmed English card-payment format and uses Android's notification post time. It discards the card suffix and does not save raw notification text. If Android blocks a category alert, uncategorized payments are still listed in Ezio Connect.
 
-Choose a category and whether the purchase is reimbursable. Remembering the choice creates an exact normalized merchant rule for that account on this phone. New aliases, spelling variants, and unknown merchants ask for a category. Categorized payments queue in app-private storage offline and Android retries when it can run a network-connected job. The listener reschedules work on reconnection after reboot. The **Sync and refresh** button requests an immediate foreground attempt. Existing queued payments are kept for the original account if you disconnect.
+Choose a category and whether the purchase is reimbursable. Remembering the choice creates an exact normalized merchant rule for that account on this phone. New aliases, spelling variants, and unknown merchants ask for a category. Categorized payments queue in app-private storage offline and Android retries when it can run a network-connected job. The listener reschedules work on reconnection after reboot. The **Sync and refresh** button requests an immediate foreground attempt. Existing queued payments are kept for the original account if you disconnect. Transient errors use per-item exponential backoff; permanent failures are counted separately and can be retried after review. Uploaded markers are retained for 30 days when later uploads trigger cleanup.
 
 A captured payment remains pending until you verify it against your statement. A verified personal EUR payment within the Germany Campaign dates appears in the Finance HQ ledger. Verification reopens any closed review for its month. Reimbursable purchases stay separate in Ezio Connect. For unsupported currencies or dates, leave the payment pending or enter the correct converted transaction manually and mark the captured payment as **Already logged**.
 
@@ -48,8 +48,9 @@ From `ezio-connect`, use a JDK with `javac` and Python 3.
 
 ```sh
 classes=$(mktemp -d)
-javac -d "$classes" src/de/financehq/ezio/{Payment,TrustedExpatrio}.java tests/PaymentTest.java
+javac -d "$classes" src/de/financehq/ezio/{Payment,TrustedExpatrio,UploadRetry}.java tests/{PaymentTest,UploadRetryTest}.java
 java -cp "$classes" de.financehq.ezio.PaymentTest
+java -cp "$classes" de.financehq.ezio.UploadRetryTest
 rm -rf -- "$classes"
 python3 tests/queue_storage.py
 ```
