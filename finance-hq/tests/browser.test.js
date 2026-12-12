@@ -438,8 +438,11 @@ test("authenticated restore, cross-device polling, stale write protection and si
         'Date,Type,Category,Amount EUR,Note\r\n2026-12-10,expense,Rent,500.31,"Synthetic, ""quoted"" note"',
       ),
     });
+    await a.getByRole("heading", { name: "Review CSV import" }).waitFor();
     await a.locator("#recoveryConfirm").click();
-    await a.locator("#recoveryModal").waitFor({ state: "hidden" });
+    await a.locator("#recoveryModal").waitFor({ state: "hidden", timeout: 10000 }).catch(async (error) => {
+      throw new Error(await a.locator("#recoveryStatus").textContent(), { cause: error });
+    });
     await a
       .locator("#saved")
       .filter({ hasText: "Synced with Supabase" })
