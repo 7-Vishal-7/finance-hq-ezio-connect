@@ -1,0 +1,74 @@
+name: Synthetic tests and secret scanning
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: finance-hq
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: finance-hq/package-lock.json
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build
+      - name: Test build, database and browser
+        run: |
+          set -o pipefail
+          export FINANCE_TEST_URL=http://127.0.0.1:3000/
+          export CHROMIUM_PATH="$(node --input-type=module -e 'import { chromium } from "playwright"; console.log(chromium.executablePath())')"
+          npm run preview -- --host 127.0.0.1 --port 3000 --strictPort &
+          preview_pid=$!
+          trap 'kill "$preview_pid" 2>/dev/null || true' EXIT
+          curl --retry 20 --retry-connrefused --retry-delay 1 --fail --silent --output /dev/null "$FINANCE_TEST_URL"
+          npm test | tee "$RUNNER_TEMP/finance-hq-tests.log"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: finance-hq-synthetic-test-log
+          path: ${{ runner.temp }}/finance-hq-tests.log
+
+  android:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ezio-connect
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - run: |
+          classes=$(mktemp -d)
+          javac -d "$classes" src/de/financehq/ezio/{Payment,TrustedExpatrio,UploadRetry}.java tests/{PaymentTest,UploadRetryTest}.java
+          java -cp "$classes" de.financehq.ezio.PaymentTest
+          java -cp "$classes" de.financehq.ezio.UploadRetryTest
+          python tests/queue_storage.py
+
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Scan reachable Git history
+        run: bash .github/scan-history.sh

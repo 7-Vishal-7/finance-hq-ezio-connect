@@ -14,6 +14,20 @@ begin
   if public.save_finance_campaign(null,first_rev,blank) <> first_rev then raise exception 'Initial save failed'; end if;
   if public.save_finance_campaign(null,next_rev,blank) is not null then raise exception 'Stale write succeeded'; end if;
   begin
+    perform public.replace_finance_campaign('stale-revision',next_rev,null,blank || '{"notes":"stale attempt"}','restore');
+    raise exception 'Stale recovery reached storage';
+  exception when serialization_failure then null;
+  end;
+  begin
+    perform public.replace_finance_campaign(first_rev,next_rev,null,blank || '{"checked":["2027-02-29"]}','restore');
+    raise exception 'Invalid recovery reached storage';
+  exception when invalid_parameter_value then null;
+  end;
+  if (select count(*) from public.finance_snapshots where payload=blank and revision=first_rev) <> 1
+    or exists (select 1 from public.finance_recovery_snapshots) then
+    raise exception 'Failed recovery modified a legitimate record or history';
+  end if;
+  begin
     perform public.save_finance_campaign(first_rev,next_rev,blank || '{"checked":["2026-12-01","2026-12-01"]}');
     raise exception 'Duplicate dates reached storage';
   exception when invalid_parameter_value then null;

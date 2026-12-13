@@ -22,3 +22,9 @@
 - Keep the existing package/signature filter and verified outgoing notification format.
 
 Direct Postbank/FinTS and new incoming/refund notification formats remain out of scope.
+
+## Final integrity release candidate
+
+- Preserve the active recovery plan when the previous dialog's close event arrives late.
+- Confirm campaign replacements only when the server returns the requested revision. Validate ordinary save acknowledgments too.
+- Add deterministic recovery tests, CI secret scanning and exclusions for generated private financial exports.

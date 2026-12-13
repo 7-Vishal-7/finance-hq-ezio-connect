@@ -1,6 +1,6 @@
 import { transactionTypes, transactionTotals, financialPosition, isAccountName, settleItem, loanPosition, amortize } from "./finance-model.js";
 import { months, cats, incomeCats, defaults, clone, validate, checkImport, transactionCategories } from "./campaign.js";
-import { connect, snapshotStore } from "./sync.js";
+import { CampaignAcknowledgmentError, connect, snapshotStore } from "./sync.js";
 import { csv, exportTransactions, importTransactions, findNewTransactions } from "./backup.js";
 import "./pwa.js";
 
@@ -1115,6 +1115,7 @@ async function configure(url, key) {
     }, 0);
   }).data.subscription;
   const result = await client.auth.getSession();
+  if (sb !== client) return;
   if (result.error) throw result.error;
   adoptSession(result.data.session);
 }
@@ -1604,6 +1605,7 @@ async function commitRecovery() {
         reason: plan.reason,
       });
     } catch (error) {
+      if (error instanceof CampaignAcknowledgmentError) throw error;
       // If an interrupted response followed a commit, check the operation's revision.
       const cloud = await plan.account.read().catch(() => null);
       if (cloud?.revision !== revision) throw error;
@@ -1641,7 +1643,9 @@ $("#recoveryCancel").onclick = () => $("#recoveryModal").close();
 $("#recoveryModal").addEventListener("cancel", (event) => {
   if (replacing) event.preventDefault();
 });
-$("#recoveryModal").addEventListener("close", () => {
+$("#recoveryModal").addEventListener("close", (event) => {
+  // A queued close can arrive after a new import has opened the same dialog.
+  if (event.currentTarget.open) return;
   recoveryPlan = undefined;
   void sync();
 });

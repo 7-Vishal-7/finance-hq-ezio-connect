@@ -22,3 +22,11 @@ node_modules/
 dist/
 test-results/
 __pycache__/
+
+# Financial exports and local signing material
+finance-hq-private-backup*.json
+finance-hq-private-import*.json
+EZIO_PRIVATE_FINANCIAL_SNAPSHOT*.json
+RAW_PRODUCTION_*.json
+*.pfx
+*.pkcs12

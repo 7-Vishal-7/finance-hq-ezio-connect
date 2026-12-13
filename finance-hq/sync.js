@@ -23,6 +23,13 @@ export function connect(url, key) {
   });
 }
 
+export class CampaignAcknowledgmentError extends Error {
+  constructor() {
+    super("Campaign replacement was not confirmed. Close the preview and refresh before retrying.");
+    this.name = "CampaignAcknowledgmentError";
+  }
+}
+
 export function snapshotStore(client, userId) {
   const table = () => client.from("finance_snapshots");
   return {
@@ -63,6 +70,7 @@ export function snapshotStore(client, userId) {
         p_reason: reason,
       });
       if (error) throw error;
+      if (data !== revision) throw new CampaignAcknowledgmentError();
       return data;
     },
     async write(payload, expected) {
@@ -70,7 +78,10 @@ export function snapshotStore(client, userId) {
       const received = await client.rpc("save_finance_campaign", {
         p_expected: expected, p_revision: revision, p_payload: payload,
       });
-      if (!received.error) return received.data;
+      if (!received.error) {
+        if (received.data === null || received.data === revision) return received.data;
+        throw Error("Campaign save was not confirmed.");
+      }
       // Allows the preview to run against the previous backend until migration 007 is applied.
       if (received.error.code !== "PGRST202") throw received.error;
       const result =
@@ -85,7 +96,9 @@ export function snapshotStore(client, userId) {
               .select("revision");
       if (result.error?.code === "23505") return null;
       if (result.error) throw result.error;
-      return result.data?.length === 1 ? revision : null;
+      if (!result.data?.length) return null;
+      if (result.data.length === 1 && result.data[0].revision === revision) return revision;
+      throw Error("Campaign save was not confirmed.");
     },
   };
 }

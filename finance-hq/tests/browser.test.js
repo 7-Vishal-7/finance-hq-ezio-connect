@@ -210,6 +210,7 @@ test("authenticated restore, cross-device polling, stale write protection and si
     let record = null;
     let externalEdit = false;
     let backupFails = false;
+    let wrongAcknowledgment = false;
     const history = [];
     const cors = {
       "access-control-allow-origin": "*",
@@ -258,6 +259,7 @@ test("authenticated restore, cross-device polling, stale write protection and si
             const args = request.postDataJSON();
             if (backupFails)
               return reply({ message: "Synthetic backup failure" }, 400);
+            if (wrongAcknowledgment) return reply("synthetic-wrong-revision");
             assert.equal(args.p_expected, record?.revision ?? null);
             const payload = structuredClone(args.p_current ?? record.payload);
             history.unshift({
@@ -439,6 +441,26 @@ test("authenticated restore, cross-device polling, stale write protection and si
       ),
     });
     await a.getByRole("heading", { name: "Review CSV import" }).waitFor();
+    const beforeFailedRecovery = structuredClone(record);
+    const beforeFailedHistory = structuredClone(history);
+
+    backupFails = true;
+    await a.locator("#recoveryConfirm").click();
+    await a.locator("#recoveryStatus").filter({ hasText: "Synthetic backup failure" }).waitFor();
+    assert.deepEqual(record, beforeFailedRecovery);
+    assert.deepEqual(history, beforeFailedHistory);
+
+    backupFails = false;
+    wrongAcknowledgment = true;
+    await a.locator("#recoveryConfirm").click();
+    await a.locator("#recoveryStatus").filter({ hasText: "Campaign replacement was not confirmed" }).waitFor();
+    assert.deepEqual(record, beforeFailedRecovery);
+    assert.deepEqual(history, beforeFailedHistory);
+    assert.equal(await a.locator("#recoveryModal").evaluate((dialog) => dialog.open), true);
+
+    wrongAcknowledgment = false;
+    // Force a previous dialog's queued close to arrive after the current preview opened.
+    await a.locator("#recoveryModal").dispatchEvent("close");
     await a.locator("#recoveryConfirm").click();
     await a.locator("#recoveryModal").waitFor({ state: "hidden", timeout: 10000 }).catch(async (error) => {
       throw new Error(await a.locator("#recoveryStatus").textContent(), { cause: error });
