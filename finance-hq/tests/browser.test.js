@@ -418,6 +418,9 @@ test("authenticated restore, cross-device polling, stale write protection and si
         'Date,Type,Category,Amount EUR,Note\r\n2026-12-10,expense,Rent,500.31,"Synthetic, ""quoted"" note"',
       ),
     });
+    await a.locator("#recoveryModal").waitFor({ state: "visible" });
+    // Simulate the queued close event from the previous dialog after this one opened.
+    await a.locator("#recoveryModal").dispatchEvent("close");
     await a.locator("#recoveryConfirm").click();
     await a.locator("#recoveryModal").waitFor({ state: "hidden" });
     await a
