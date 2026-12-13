@@ -1074,6 +1074,7 @@ async function configure(url, key) {
     }, 0);
   }).data.subscription;
   const result = await client.auth.getSession();
+  if (sb !== client) return;
   if (result.error) throw result.error;
   adoptSession(result.data.session);
 }
@@ -1612,7 +1613,9 @@ $("#recoveryCancel").onclick = () => $("#recoveryModal").close();
 $("#recoveryModal").addEventListener("cancel", (event) => {
   if (replacing) event.preventDefault();
 });
-$("#recoveryModal").addEventListener("close", () => {
+$("#recoveryModal").addEventListener("close", (event) => {
+  // The queued close event may arrive after another import has reopened the dialog.
+  if (event.currentTarget.open) return;
   recoveryPlan = undefined;
   void sync();
 });
